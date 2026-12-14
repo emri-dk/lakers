@@ -153,7 +153,7 @@ fn edhoc_kdf_expand<Crypto: CryptoTrait>(
     context_len: usize,
     length: usize,
 ) -> BytesMaxBuffer {
-    let (info, info_len) = encode_info(label, context, context_len, length);
+    let (info, info_len) = encode_info(label.into(), context, context_len, length);
     let output = crypto.hkdf_expand(prk, &info, info_len, length);
     output
 }

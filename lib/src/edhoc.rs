@@ -3,12 +3,12 @@ use lakers_shared::{Crypto as CryptoTrait, *};
 pub fn edhoc_exporter(
     state: &Completed,
     crypto: &mut impl CryptoTrait,
-    label: u8,
+    label: u16,
     context: &BytesMaxContextBuffer,
     context_len: usize,
     length: usize,
 ) -> BytesMaxBuffer {
-    edhoc_kdf(
+    edhoc_kdf_label(
         crypto,
         &state.prk_exporter,
         label,
@@ -661,6 +661,19 @@ fn edhoc_kdf(
     crypto: &mut impl CryptoTrait,
     prk: &BytesHashLen,
     label: u8,
+    context: &BytesMaxContextBuffer,
+    context_len: usize,
+    length: usize,
+) -> BytesMaxBuffer {
+    edhoc_kdf_label(crypto, prk, label.into(), context, context_len, length)
+}
+
+/// EDHOC_KDF with any uint label, as an exporter label of the
+/// expert-review or private-use range needs (RFC 9528 Section 10.1).
+fn edhoc_kdf_label(
+    crypto: &mut impl CryptoTrait,
+    prk: &BytesHashLen,
+    label: u16,
     context: &BytesMaxContextBuffer,
     context_len: usize,
     length: usize,

@@ -107,7 +107,8 @@ pub const CBOR_MAJOR_BYTE_STRING_MAX: u8 = 0x57u8;
 pub const CBOR_MAJOR_ARRAY: u8 = 0x80u8;
 pub const CBOR_MAJOR_ARRAY_MAX: u8 = 0x97u8;
 pub const CBOR_MAJOR_MAP: u8 = 0xA0;
-pub const MAX_INFO_LEN: usize = 2 + SHA256_DIGEST_LEN + // 32-byte digest as bstr
+pub const MAX_INFO_LEN: usize = 2 + // label as a uint up to 65535: 1 to 3 bytes
+                            2 + SHA256_DIGEST_LEN + // 32-byte digest as bstr
 				            1 + MAX_KDF_LABEL_LEN +     // label <24 bytes as tstr
 						    1 + MAX_KDF_CONTEXT_LEN +   // context <24 bytes as bstr
 						    1; // length as u8
@@ -693,24 +694,36 @@ mod helpers {
     use super::*;
 
     pub fn encode_info(
-        label: u8,
+        label: u16,
         context: &BytesMaxContextBuffer,
         context_len: usize,
         length: usize,
     ) -> (BytesMaxInfoBuffer, usize) {
         let mut info: BytesMaxInfoBuffer = [0x00; MAX_INFO_LEN];
 
-        // construct info with inline cbor encoding
-        info[0] = label;
-        let mut info_len = if context_len < 24 {
-            info[1] = context_len as u8 | CBOR_MAJOR_BYTE_STRING;
-            info[2..2 + context_len].copy_from_slice(&context[..context_len]);
-            2 + context_len
+        // construct info with inline cbor encoding; the label is a uint
+        // (RFC 9528 Section 4.1.2), in its shortest encoding
+        let at = if label < 24 {
+            info[0] = label as u8;
+            1
+        } else if label <= 0xff {
+            info[0] = CBOR_UINT_1BYTE;
+            info[1] = label as u8;
+            2
         } else {
-            info[1] = CBOR_BYTE_STRING;
-            info[2] = context_len as u8;
-            info[3..3 + context_len].copy_from_slice(&context[..context_len]);
-            3 + context_len
+            info[0] = CBOR_UINT_1BYTE + 1;
+            info[1..3].copy_from_slice(&label.to_be_bytes());
+            3
+        };
+        let mut info_len = if context_len < 24 {
+            info[at] = context_len as u8 | CBOR_MAJOR_BYTE_STRING;
+            info[at + 1..at + 1 + context_len].copy_from_slice(&context[..context_len]);
+            at + 1 + context_len
+        } else {
+            info[at] = CBOR_BYTE_STRING;
+            info[at + 1] = context_len as u8;
+            info[at + 2..at + 2 + context_len].copy_from_slice(&context[..context_len]);
+            at + 2 + context_len
         };
 
         info_len = if length < 24 {
@@ -1264,5 +1277,27 @@ mod test_cbor_decoder {
 
         assert_eq!(input, decoder.any_as_encoded().unwrap());
         assert!(decoder.finished())
+    }
+}
+
+#[cfg(test)]
+mod test_encode_info {
+    #[test]
+    fn encode_info_writes_the_label_as_a_shortest_uint() {
+        let context = [0u8; crate::MAX_KDF_CONTEXT_LEN];
+        for (label, head) in [
+            (0u16, &[0x00][..]),
+            (23, &[0x17]),
+            (24, &[0x18, 0x18]),
+            (255, &[0x18, 0xff]),
+            (256, &[0x19, 0x01, 0x00]),
+            (32768, &[0x19, 0x80, 0x00]),
+            (65535, &[0x19, 0xff, 0xff]),
+        ] {
+            let (info, len) = crate::encode_info(label, &context, 0, 32);
+            let mut want = head.to_vec();
+            want.extend_from_slice(&[0x40, 0x18, 0x20]);
+            assert_eq!(&info[..len], &want[..], "label {label}");
+        }
     }
 }

@@ -176,7 +176,7 @@ impl PyEdhocResponder {
         let res = edhoc_exporter(
             self.completed.as_ref().ok_or(StateMismatch)?,
             &mut default_crypto(),
-            label,
+            label.into(),
             &context_buf,
             context.len(),
             length,

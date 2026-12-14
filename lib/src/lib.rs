@@ -257,6 +257,18 @@ impl<Crypto: CryptoTrait> EdhocResponderProcessedM3<Crypto> {
 impl<Crypto: CryptoTrait> EdhocResponderDone<Crypto> {
     pub fn edhoc_exporter(
         &mut self,
+        label: u8,
+        context: &[u8],
+        length: usize,
+    ) -> [u8; MAX_BUFFER_LEN] {
+        self.edhoc_exporter_with_label(label.into(), context, length)
+    }
+
+    /// EDHOC_Exporter with any label of RFC 9528's registry, 0 to 65535: the
+    /// expert-review range from 24 and the private-use range from 32768
+    /// included (Section 10.1).
+    pub fn edhoc_exporter_with_label(
+        &mut self,
         label: u16,
         context: &[u8],
         length: usize,
@@ -478,6 +490,18 @@ impl<'a, Crypto: CryptoTrait> EdhocInitiatorWaitM4<Crypto> {
 
 impl<Crypto: CryptoTrait> EdhocInitiatorDone<Crypto> {
     pub fn edhoc_exporter(
+        &mut self,
+        label: u8,
+        context: &[u8],
+        length: usize,
+    ) -> [u8; MAX_BUFFER_LEN] {
+        self.edhoc_exporter_with_label(label.into(), context, length)
+    }
+
+    /// EDHOC_Exporter with any label of RFC 9528's registry, 0 to 65535: the
+    /// expert-review range from 24 and the private-use range from 32768
+    /// included (Section 10.1).
+    pub fn edhoc_exporter_with_label(
         &mut self,
         label: u16,
         context: &[u8],
@@ -741,11 +765,11 @@ mod test {
         assert_eq!(i_prk_out, r_prk_out);
 
         // derive OSCORE secret and salt at both sides and compare
-        let i_oscore_secret = initiator.edhoc_exporter(0, &[], 16); // label is 0
-        let i_oscore_salt = initiator.edhoc_exporter(1, &[], 8); // label is 1
+        let i_oscore_secret = initiator.edhoc_exporter(0u8, &[], 16); // label is 0
+        let i_oscore_salt = initiator.edhoc_exporter(1u8, &[], 8); // label is 1
 
-        let r_oscore_secret = responder.edhoc_exporter(0, &[], 16); // label is 0
-        let r_oscore_salt = responder.edhoc_exporter(1, &[], 8); // label is 1
+        let r_oscore_secret = responder.edhoc_exporter(0u8, &[], 16); // label is 0
+        let r_oscore_salt = responder.edhoc_exporter(1u8, &[], 8); // label is 1
 
         assert_eq!(i_oscore_secret, r_oscore_secret);
         assert_eq!(i_oscore_salt, r_oscore_salt);
